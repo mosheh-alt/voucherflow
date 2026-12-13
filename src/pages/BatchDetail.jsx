@@ -192,6 +192,12 @@ export default function BatchDetail() {
     return s
   }, [vouchers])
 
+  // A batch with every voucher checked is marked validated by itself (no button to press).
+  useEffect(() => {
+    if (batch && batch.status === 'open' && summary.total > 0 && summary.pending === 0) setBatchStatus('validated')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [batch?.status, summary.total, summary.pending])
+
   // Uploads work as a queue: more images can be added at any time (even while earlier ones are
   // still uploading or being read by the AI) — they simply join the end of the queue.
   function processFiles(fileList) {
@@ -471,9 +477,6 @@ export default function BatchDetail() {
             <button className="btn primary" onClick={startValidating}>
               Start entering ({summary.pending} to do)
             </button>
-          )}
-          {batch.status === 'open' && summary.total > 0 && summary.pending === 0 && (
-            <button className="btn primary" onClick={() => setBatchStatus('validated')}>Mark batch validated</button>
           )}
           {batch.status === 'validated' && can('admin') && (
             <button className="btn" onClick={() => setBatchStatus('open')}>Reopen</button>

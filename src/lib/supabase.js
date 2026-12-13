@@ -1,11 +1,13 @@
 import { createClient } from '@supabase/supabase-js'
 import { keepPicture } from './pictureCache.js'
 
-const url = import.meta.env.VITE_SUPABASE_URL
-const key = import.meta.env.VITE_SUPABASE_ANON_KEY
+// VoucherFlow now lives inside Toirem Management's database (its own "vouchers" area), with the same logins.
+// These two values are public (the browser key), so they are written here rather than in the build settings.
+const url = 'https://hksprwhygoerguqpopgw.supabase.co'
+const key = 'sb_publishable_SlPi__OX_LdIOWPJQw3lPQ_wAMye9_p'
 
 export const configured = Boolean(url && key)
-export const supabase = configured ? createClient(url, key) : null
+export const supabase = configured ? createClient(url, key, { db: { schema: 'vouchers' } }) : null
 
 // Supabase returns at most 1,000 rows per request; this fetches all pages.
 // `build` receives a fresh query each time, e.g. () => supabase.from('vouchers').select('*')

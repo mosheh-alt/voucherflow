@@ -57,7 +57,7 @@ export default function Dashboard() {
         <span className="btn primary">Open the pool →</span>
       </Link>
       <div className="stats">
-        {STATUS_ORDER.filter((s) => s !== 'cancelled').map((s) => {
+        {STATUS_ORDER.filter((s) => s !== 'cancelled' && counts[s] !== 0).map((s) => {
           const link = POOL_VIEW[s]
           const tile = <Stat label={STATUS_LABELS[s]} value={counts[s] ?? '…'} />
           return link
