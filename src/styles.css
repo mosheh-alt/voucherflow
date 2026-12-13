@@ -362,3 +362,6 @@ ul.plain { list-style: none; padding-left: 0; }
 :hover > .mark-btn, .mark-btn:focus-visible, .mark-btn.active { opacity: 1; }
 .find-any { margin: 0 0 16px; }
 .find-any > summary { cursor: pointer; color: var(--primary); font-weight: 600; padding: 6px 0; }
+.tag { display: inline-block; padding: 0 6px; border-radius: 8px; font-size: 11px; margin-left: 4px; background: #eef1f5; }
+.tag.warn { background: #fdecc8; color: #8a5a00; }
+tr.total td { border-top: 2px solid #ccd3dc; }
