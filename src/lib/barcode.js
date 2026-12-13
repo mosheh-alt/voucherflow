@@ -193,7 +193,8 @@ export async function readBarcode(file, accept = null) {
   try {
     for (const kind of ['strong', 'weak']) {
       if (kind === 'weak' && !accept) break
-      for (const rotate of [false, true]) {
+      // (Shop-style barcodes are only looked for the right way up, to keep it quick.)
+      for (const rotate of kind === 'strong' ? [false, true] : [false]) {
         for (const area of AREAS) {
           const text = tryCanvas(drawArea(img, area, rotate), false, kind, accept)
           if (text) return text.trim()
@@ -201,6 +202,7 @@ export async function readBarcode(file, accept = null) {
         }
       }
       // Faint or grey scans: try again with the contrast boosted.
+      if (kind === 'weak') continue
       for (const area of AREAS) {
         const text = tryCanvas(drawArea(img, area, false), true, kind, accept)
         if (text) return text.trim()

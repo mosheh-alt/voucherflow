@@ -215,37 +215,34 @@ export default function BatchDetail() {
 
   async function runUploads() {
     uploading.current = true
-    // Voucher numbers met so far in this upload: number → [{ id, company_id }]
+    // Voucher numbers met so far in this upload: number → [{ id (a promise), company_id }]
     const seen = new Map()
     const failures = []
     let aiItems = []
     let done = 0
+    const active = companies.filter((c) => c.active !== false)
+    const accept = (t) => Boolean(interpretBarcode(t, active).company)
     setUploadProgress({ done: 0, total: uploadQueue.current.length, current: '' })
 
-    while (uploadQueue.current.length) {
-      const file = uploadQueue.current.shift()
-      setUploadProgress({ done, total: done + 1 + uploadQueue.current.length, current: file.name })
+    // Barcodes are read one at a time (that work happens on this computer); the sending to the
+    // database (picture, small picture, checks, saving) runs for up to 4 vouchers at once, so a slow
+    // connection doesn't hold up the next voucher.
+    const sending = new Set()
+    async function send(file, barcode, company, fields, prefilled, earlier, mine) {
       try {
-        const barcode = await readBarcode(file, (t) => Boolean(interpretBarcode(t, companies.filter((c) => c.active !== false)).company))
-        const { company, fields, prefilled } = interpretBarcode(barcode, companies.filter((c) => c.active !== false))
-
-        // Same number and same company as a voucher already in the system (or earlier in this upload)?
-        let duplicateOf = null
-        if (fields.voucher_number) {
-          const earlier = (seen.get(fields.voucher_number) || []).find((o) => !company || !o.company_id || o.company_id === company.id)
-          duplicateOf = earlier ? earlier.id : await findDuplicate({ voucher_number: fields.voucher_number, company_id: company?.id })
-        }
-
         const ext = (file.name.split('.').pop() || 'jpg').toLowerCase()
         const path = `${batch.id}/${crypto.randomUUID()}.${ext}`
-        const { error: upErr } = await supabase.storage.from('vouchers').upload(path, file, { contentType: file.type })
+        const [duplicateOf, upErr, thumbPath, hist] = await Promise.all([
+          !fields.voucher_number ? null
+            : earlier ? earlier.id // the id of that earlier voucher, once it is saved
+            : findDuplicate({ voucher_number: fields.voucher_number, company_id: company?.id }),
+          supabase.storage.from('vouchers').upload(path, file, { contentType: file.type }).then((r) => r.error),
+          storeThumbnail(batch.id, file),
+          // Plain-number voucher with no company rule: ask the number history.
+          !company && fields.voucher_number ? suggestCompany(fields.voucher_number).then((h) => historyPatch({}, h)) : null,
+        ])
         if (upErr) throw upErr
         keepPicture(path, file)
-
-        // Plain-number voucher with no company rule: ask the number history.
-        let hist = null
-        if (!company && fields.voucher_number) hist = historyPatch({}, await suggestCompany(fields.voucher_number))
-        const thumbPath = await storeThumbnail(batch.id, file)
         const newRow = {
           batch_id: batch.id,
           collector_id: batch.collector_id,
@@ -271,17 +268,46 @@ export default function BatchDetail() {
           ;({ data: inserted, error: insErr } = await supabase.from('vouchers').insert(newRow).select().single())
         }
         if (insErr) throw insErr
+        mine.resolve(inserted.id)
         aiItems.push({ voucher: inserted, blob: file })
         setVouchers((list) => (list.some((x) => x.id === inserted.id) ? list : [...list, inserted])) // shows straight away
         createPreview(inserted.id, batch.id, file).then((p) => p && setThumbs((m) => ({ ...m, [inserted.id]: p })))
-        if (inserted.voucher_number) seen.set(inserted.voucher_number, [...(seen.get(inserted.voucher_number) || []), { id: inserted.id, company_id: inserted.company_id }])
       } catch (e) {
+        mine.resolve(null)
         failures.push(`${file.name}: ${e.message || e}`)
       }
       done++
-      // The AI starts on uploaded vouchers in groups of 20, while the rest keep uploading.
-      if (aiItems.length >= 20) { queueAi(aiItems); aiItems = [] }
+      setUploadProgress((p) => (p ? { ...p, done } : p))
+      // The AI starts on uploaded vouchers in small groups, while the rest keep uploading.
+      if (aiItems.length >= 8) { queueAi(aiItems); aiItems = [] }
     }
+
+    while (uploadQueue.current.length) {
+      const file = uploadQueue.current.shift()
+      setUploadProgress({ done, total: done + sending.size + 1 + uploadQueue.current.length, current: file.name })
+      let mine = null
+      try {
+        const barcode = await readBarcode(file, accept)
+        const { company, fields, prefilled } = interpretBarcode(barcode, active)
+        // Same number and same company as a voucher earlier in this upload?
+        const earlier = fields.voucher_number
+          ? (seen.get(fields.voucher_number) || []).find((o) => !company || !o.company_id || o.company_id === company.id)
+          : null
+        let resolve
+        mine = { id: new Promise((r) => { resolve = r }), company_id: company?.id ?? null }
+        mine.resolve = resolve
+        if (fields.voucher_number) seen.set(fields.voucher_number, [...(seen.get(fields.voucher_number) || []), mine])
+        while (sending.size >= 4) await Promise.race(sending)
+        const job = send(file, barcode, company, fields, prefilled, earlier, mine)
+        sending.add(job)
+        job.finally(() => sending.delete(job))
+      } catch (e) {
+        mine?.resolve(null)
+        failures.push(`${file.name}: ${e.message || e}`)
+        done++
+      }
+    }
+    await Promise.all(sending)
     queueAi(aiItems)
     uploading.current = false
     setUploadProgress(null)
