@@ -226,7 +226,7 @@ export default function BatchDetail() {
       const file = uploadQueue.current.shift()
       setUploadProgress({ done, total: done + 1 + uploadQueue.current.length, current: file.name })
       try {
-        const barcode = await readBarcode(file)
+        const barcode = await readBarcode(file, (t) => Boolean(interpretBarcode(t, companies.filter((c) => c.active !== false)).company))
         const { company, fields, prefilled } = interpretBarcode(barcode, companies.filter((c) => c.active !== false))
 
         // Same number and same company as a voucher already in the system (or earlier in this upload)?

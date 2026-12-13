@@ -14,23 +14,32 @@ const {
   RGBLuminanceSource,
 } = ZXing
 
-const FORMATS = [
+// Voucher barcodes are Code 128 / 39 / 93, ITF or 2D codes. These are tried first everywhere on the image.
+const STRONG = [
   BarcodeFormat.CODE_128, BarcodeFormat.CODE_39, BarcodeFormat.CODE_93, BarcodeFormat.ITF,
-  BarcodeFormat.CODABAR, BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A,
   BarcodeFormat.QR_CODE, BarcodeFormat.DATA_MATRIX, BarcodeFormat.PDF_417,
 ]
+// Shop-style formats (EAN, UPC, Codabar) easily "find" a barcode in printed lines, handwriting or the
+// background pattern of a voucher (e.g. Tevini 1514977 read as EAN-13 6187802338679). They are only tried
+// when nothing else was found, and only kept when a company's barcode rule recognises the result.
+const WEAK = [BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A, BarcodeFormat.UPC_E, BarcodeFormat.CODABAR]
+const WEAK_NAMES = new Set(WEAK.map((f) => BarcodeFormat[f]))
 
-let reader = null
-function getReader() {
-  if (!reader) {
-    reader = new MultiFormatReader()
+const readers = {}
+function getReader(kind) {
+  if (!readers[kind]) {
+    const r = new MultiFormatReader()
     const hints = new Map()
-    hints.set(DecodeHintType.POSSIBLE_FORMATS, FORMATS)
+    hints.set(DecodeHintType.POSSIBLE_FORMATS, kind === 'weak' ? WEAK : STRONG)
     hints.set(DecodeHintType.TRY_HARDER, true)
-    reader.setHints(hints)
+    r.setHints(hints)
+    readers[kind] = r
   }
-  return reader
+  return readers[kind]
 }
+
+// Very short results (e.g. "B0C", "A9B") are noise, not voucher barcodes.
+const plausible = (text) => Boolean(text) && text.trim().length >= 5
 
 // Parts of the voucher to look at: [left, top, width, height] as fractions of the image.
 // Many vouchers have the barcode along the bottom, so those parts come first.
@@ -119,8 +128,8 @@ function luminanceFrom(canvas, stretch = false) {
 }
 
 let warned = false
-function tryCanvas(canvas, stretch = false) {
-  const r = getReader()
+function tryCanvas(canvas, stretch = false, kind = 'strong', accept = null) {
+  const r = getReader(kind)
   let source
   try {
     source = luminanceFrom(canvas, stretch)
@@ -131,7 +140,8 @@ function tryCanvas(canvas, stretch = false) {
   for (const Binarizer of [HybridBinarizer, GlobalHistogramBinarizer]) {
     try {
       const result = r.decodeWithState(new BinaryBitmap(new Binarizer(source)))
-      if (result && result.getText()) return result.getText()
+      const text = result && result.getText()
+      if (plausible(text) && (kind === 'strong' || (accept && accept(text.trim())))) return text
     } catch (e) {
       // "NotFoundException" just means no barcode in this attempt; anything else is worth knowing about.
       if (!warned && e && !/NotFound|Checksum|Format/i.test(e.name || e.constructor?.name || '')) {
@@ -147,7 +157,7 @@ function tryCanvas(canvas, stretch = false) {
 
 // The simple reader used in the first version, kept as a last resort.
 let simpleReader = null
-async function trySimple(file) {
+async function trySimple(file, accept) {
   if (!BrowserMultiFormatReader) return null
   if (!simpleReader) {
     const hints = new Map()
@@ -157,7 +167,9 @@ async function trySimple(file) {
   const url = URL.createObjectURL(file)
   try {
     const result = await simpleReader.decodeFromImageUrl(url)
-    return result ? result.getText() : null
+    if (!result || !plausible(result.getText())) return null
+    const weak = WEAK_NAMES.has(BarcodeFormat[result.getBarcodeFormat()])
+    return !weak || (accept && accept(result.getText().trim())) ? result.getText() : null
   } catch {
     return null
   } finally {
@@ -169,29 +181,34 @@ async function trySimple(file) {
 const breathe = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 // Returns the barcode text, or null if no barcode could be read.
-export async function readBarcode(file) {
+// accept(text): true when a company's barcode rule recognises the text. Shop-style barcodes (EAN/UPC/Codabar)
+// are only returned when it says yes; without it they are never returned.
+export async function readBarcode(file, accept = null) {
   let img
   try {
     img = await loadImage(file)
   } catch {
-    return (await trySimple(file))?.trim() || null
+    return (await trySimple(file, accept))?.trim() || null
   }
   try {
-    for (const rotate of [false, true]) {
+    for (const kind of ['strong', 'weak']) {
+      if (kind === 'weak' && !accept) break
+      for (const rotate of [false, true]) {
+        for (const area of AREAS) {
+          const text = tryCanvas(drawArea(img, area, rotate), false, kind, accept)
+          if (text) return text.trim()
+          await breathe()
+        }
+      }
+      // Faint or grey scans: try again with the contrast boosted.
       for (const area of AREAS) {
-        const text = tryCanvas(drawArea(img, area, rotate))
+        const text = tryCanvas(drawArea(img, area, false), true, kind, accept)
         if (text) return text.trim()
         await breathe()
       }
     }
-    // Faint or grey scans: try again with the contrast boosted.
-    for (const area of AREAS) {
-      const text = tryCanvas(drawArea(img, area, false), true)
-      if (text) return text.trim()
-      await breathe()
-    }
   } finally {
     if (typeof img.close === 'function') img.close()
   }
-  return (await trySimple(file))?.trim() || null
+  return (await trySimple(file, accept))?.trim() || null
 }

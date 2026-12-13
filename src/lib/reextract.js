@@ -9,7 +9,7 @@ export async function reextract(voucher, companies) {
   let barcode = null
   if (voucher.image_path) {
     const { data: blob } = await supabase.storage.from('vouchers').download(voucher.image_path)
-    if (blob) barcode = await readBarcode(blob)
+    if (blob) barcode = await readBarcode(blob, (t) => Boolean(interpretBarcode(t, companies).company))
   }
   // If the image can't be read now, fall back to the barcode read at upload (rules may have changed).
   if (!barcode) barcode = voucher.barcode_raw || null
