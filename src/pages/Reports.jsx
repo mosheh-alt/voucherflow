@@ -3,7 +3,6 @@ import { supabase, fetchAll } from '../lib/supabase.js'
 import { STATUS_LABELS, STATUS_ORDER, collectorLabel, date, money, today } from '../lib/format.js'
 import { downloadCSV } from '../lib/csv.js'
 import { ErrorBox } from '../components.jsx'
-import VoucherSearch from '../components/VoucherSearch.jsx'
 import ExpectedDeposits from '../components/ExpectedDeposits.jsx'
 
 function monthStart() {
@@ -107,7 +106,6 @@ export default function Reports() {
     <>
       <div className="page-head"><h1>Reports</h1></div>
       <ExpectedDeposits />
-      <VoucherSearch />
       <h2 style={{ marginTop: 28 }}>Collector report</h2>
       <form className="filters" onSubmit={run}>
         <label>Collector

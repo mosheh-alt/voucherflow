@@ -39,12 +39,11 @@ export default function App() {
         <nav>
           <NavLink to="/" end>Dashboard</NavLink>
           <NavLink to="/batches">Batches</NavLink>
-          <NavLink to="/vouchers">Voucher management</NavLink>
-          <NavLink to="/collectors">Collectors</NavLink>
-          <NavLink to="/submissions">Submissions</NavLink>
-          <NavLink to="/search">Find</NavLink>
+          <NavLink to="/vouchers">Vouchers</NavLink>
+          <NavLink to="/submissions">Sending</NavLink>
           <NavLink to="/reports">Reports</NavLink>
           <div className="nav-group">Settings</div>
+          <NavLink to="/collectors">Collectors</NavLink>
           <NavLink to="/companies">Companies</NavLink>
           <NavLink to="/ai">AI reading</NavLink>
           {can('admin') && <NavLink to="/users">Users</NavLink>}

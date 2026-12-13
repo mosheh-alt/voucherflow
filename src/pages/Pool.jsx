@@ -7,6 +7,7 @@ import { downloadCSV } from '../lib/csv.js'
 import { useAuth } from '../auth.jsx'
 import { ErrorBox, Modal } from '../components.jsx'
 import VoucherTable from '../components/VoucherTable.jsx'
+import VoucherSearch from '../components/VoucherSearch.jsx'
 import RemoveDialog from '../components/RemoveDialog.jsx'
 import { previewsFor } from '../lib/previews.js'
 import { voucherMatches } from '../lib/search.js'
@@ -173,11 +174,15 @@ export default function Pool() {
     <>
       <div className="page-head">
         <div>
-          <h1>Voucher management</h1>
+          <h1>Vouchers</h1>
           <div className="muted">All validated vouchers from every batch, in one place — send, receive and track them here.</div>
         </div>
         <button className="btn" onClick={exportCSV} disabled={!shown.length}>Export CSV{selectedRows.length ? ` (${selectedRows.length} selected)` : ''}</button>
       </div>
+      <details className="find-any">
+        <summary>Find any voucher — also pending ones, in any batch</summary>
+        <VoucherSearch />
+      </details>
 
       <div className="tabs wrap">
         {Object.entries(VIEWS).map(([k, v]) => (

@@ -37,9 +37,9 @@ export default function Users() {
     <>
       <div className="page-head"><h1>Users</h1></div>
       <div className="alert info">
-        <strong>Adding a new user:</strong> in Supabase, open <em>Authentication → Users → Add user → Create new user</em>,
-        enter their email and a temporary password, and tick <em>Auto Confirm User</em>. They then appear here as
-        <em> Batch entry</em>; change their role below if needed.
+        <strong>Adding a new user:</strong> VoucherFlow uses the same logins as Toirem Management. Add the person in
+        Toirem Management (<em>Settings › People</em>); they then appear here, switched off — tick <em>Active</em> and
+        choose their role below.
       </div>
       <ErrorBox error={error} />
       <table className="table">

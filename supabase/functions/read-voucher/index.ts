@@ -52,8 +52,9 @@ Deno.serve(async (req) => {
     })
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return json({ error: 'Not signed in' }, 401)
-    const { data: profile } = await supabase.from('profiles').select('active').eq('id', user.id).maybeSingle()
-    if (!profile?.active) return json({ error: 'Account not active' }, 403)
+    // VoucherFlow lives in Toirem Management's database: an active VoucherFlow user on Toirem's staff list
+    const { data: active } = await supabase.rpc('vf_active')
+    if (!active) return json({ error: 'Account not active' }, 403)
 
     const apiKey = Deno.env.get('ANTHROPIC_API_KEY')
     if (!apiKey) return json({ error: 'ANTHROPIC_API_KEY secret is not set in Supabase' }, 500)
